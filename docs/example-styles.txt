@@ -1,0 +1,12 @@
+#import "@preview/bibtyp:0.1.0": *
+#show: bibtyp.with(
+  read("refs.bib", encoding: none),
+  style: "numeric", // "alphabetic", "authoryear"
+)
+
+#textcite("krizhevsky2012") trained a deep network on ImageNet
+#parencite("lecun2015", "hochreiter1997", prenote: [see]).
+#textcite("knuth1984lp", supplement: [p. 97]) described literate
+programming; #textcite("knuth1984tex") wrote the manual of TeX.
+
+#print-bibliography()

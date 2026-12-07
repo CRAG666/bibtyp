@@ -1,7 +1,28 @@
-#import "../lib.typ": (
+#import "../src/parse.typ": (
   _decode, _parse-bib, _parse-name, _parse-names, _plain, _split-names,
-  bibtyp, refs-as-cites,
 )
+#import "../src/data.typ": _data
+#import "../src/drivers.typ": _locale
+#import "../lib.typ": *
+#import "../lib.typ": _names, _title
+
+// The commands as plain values, to assert on the parsed data.
+#let api(source, lang: "en", ..options) = {
+  let data = _data(source, ..options)
+  let locale = _locale(lang)
+  let names(key, capital) = _names(data, str(key), locale, capital: capital, italic: true)
+  (
+    citeauthor: key => names(key, false),
+    Citeauthor: key => names(key, true),
+    citeyear: key => (data.year)(str(key)),
+    citefield: (key, name) => (data.text)(str(key), name),
+    citetitle: (key, full: false) => {
+      let short = if not full { (data.text)(str(key), "shorttitle") }
+      if short != none { short } else { (data.text)(str(key), "title") }
+    },
+    citeurl: key => link((data.text)(str(key), "url")),
+  )
+}
 
 // LaTeX escapes
 #assert.eq(_decode("Jo\\~{a}o"), "João")
@@ -114,7 +135,7 @@
   "last",
 ))
 #assert.eq(
-  (bibtyp(repeated, lang: "en").citefield)("dup", "title"),
+  (api(repeated, lang: "en").citefield)("dup", "title"),
   "A",
 )
 #assert.eq(parsed.macros.jn, "Journal")
@@ -139,12 +160,12 @@
 @article{short, author = {World Health Organization}, shortauthor = {WHO}, title = {L}, journal = {J}, year = {2020}}
 @misc{hash, author = {Sharp, C.}, title = {C# and {F#}}, url = {https://x.org/#top}, year = {2021}}
 ```.text
-#let c = bibtyp(bib, lang: "en")
+#let c = api(bib, lang: "en")
 // `#` inside braces is not a concatenation
 #assert.eq((c.citetitle)("hash"), "C# and F#")
 #assert.eq((c.citeurl)("hash"), link("https://x.org/#top"))
 // the .bib as bytes (read(..., encoding: none)) gives the same results
-#let cb = bibtyp(bytes(bib), lang: "en")
+#let cb = api(bytes(bib), lang: "en")
 #assert.eq((cb.citeauthor)("child"), (c.citeauthor)("child"))
 #assert.eq((cb.citefield)("withx", "journal"), "J. Test Letters")
 #assert.eq((cb.citefield)("nested", "title"), (c.citefield)("nested", "title"))
@@ -163,29 +184,29 @@
 #assert.eq((c.citeauthor)("von"), "Beethoven")
 #assert.eq((c.citeauthor)("short"), "WHO")
 #assert.eq(
-  (bibtyp(bib, lang: "en", use-prefix: true).citeauthor)("von"),
+  (api(bib, lang: "en", use-prefix: true).citeauthor)("von"),
   "van Beethoven",
 )
 #assert.eq(
-  (bibtyp(bib, lang: "en", use-prefix: true).Citeauthor)("von"),
+  (api(bib, lang: "en", use-prefix: true).Citeauthor)("von"),
   "Van Beethoven",
 )
-#assert.eq((bibtyp(bib, lang: "es").citeauthor)("nested"), "Lee y Park")
+#assert.eq((api(bib, lang: "es").citeauthor)("nested"), "Lee y Park")
 #assert.eq(
-  (bibtyp(bib, lang: "en", et-al-min: 99).citeauthor)("same1"),
+  (api(bib, lang: "en", et-al-min: 99).citeauthor)("same1"),
   "Smith, Brown, and Clark",
 )
 #assert.eq(
-  (bibtyp(bib, lang: "es", et-al-min: 99).citeauthor)("same1"),
+  (api(bib, lang: "es", et-al-min: 99).citeauthor)("same1"),
   "Smith, Brown y Clark",
 )
 #assert(
   repr(
-    (bibtyp(bib, lang: "en", et-al-use-first: 2).citeauthor)("same1"),
+    (api(bib, lang: "en", et-al-use-first: 2).citeauthor)("same1"),
   ).contains("Smith, Brown"),
 )
 // uniquename / uniquelist
-#let unique = bibtyp(
+#let unique = api(
   bib,
   lang: "en",
   unique-name: "init",
@@ -214,7 +235,7 @@
 @xdata{right, xdata = {base}}
 @article{diamond, author = {Dia, Mond}, title = {H}, journal = who, xdata = {left, right}}
 ```.text
-#let u = bibtyp(
+#let u = api(
   lists,
   lang: "en",
   unique-list: true,
@@ -239,92 +260,68 @@
 #assert.eq((u.citeyear)("diamond"), "1999")
 #assert.eq((u.citefield)("diamond", "journal"), "New") // a redefined @string wins
 
-#let (
-  textcite,
-  parencite,
-  citeauthor,
-  citeyear,
-  fullcite,
-  citetitle,
-  textcites,
-  parencites,
-  cites,
-  autocite,
-  footcite,
-  footfullcite,
-  supercite,
-  nocite,
-) = bibtyp(
-  read("fixtures/cancelable.bib"),
-  et-al-min: 99,
-  lang: "en",
-)
-#let (citeauthor: citeauthor-ini) = bibtyp(
-  read("fixtures/cancelable.bib"),
-  et-al-min: 99,
-  initials: true,
-  lang: "en",
-)
-#let (citeauthor: citeauthor-etal) = bibtyp(
-  read("fixtures/cancelable.bib"),
-)
+#let fx = api(read("fixtures/cancelable.bib"), et-al-min: 99)
+#let fx-ini = api(read("fixtures/cancelable.bib"), et-al-min: 99, initials: true)
+#let fx-etal = api(read("fixtures/cancelable.bib"))
+#let citeauthor-fx = fx.citeauthor
 
-#assert.eq(citeyear(<Patel2015>), "2015")
-#assert.eq(citeyear(<KrivokucaHahn2026>), "2026")
+#assert.eq((fx.citeyear)(<Patel2015>), "2015")
+#assert.eq((fx.citeyear)(<KrivokucaHahn2026>), "2026")
 // surname-only (default)
-#assert.eq(citeauthor(<Rathgeb2011>), "Rathgeb and Uhl")
-#assert.eq(citeauthor(<Farago2019>), "Faragó, Groza, Ivanciu, and Hintea")
-#assert.eq(citeauthor(<Sakr2022>), "Sakr, Pławiak, Tadeusiewicz, and Hammad")
+#assert.eq(citeauthor-fx(<Rathgeb2011>), "Rathgeb and Uhl")
+#assert.eq(citeauthor-fx(<Farago2019>), "Faragó, Groza, Ivanciu, and Hintea")
+#assert.eq(citeauthor-fx(<Sakr2022>), "Sakr, Pławiak, Tadeusiewicz, and Hammad")
 #assert.eq(
-  citeauthor(<Hammad2026>),
+  citeauthor-fx(<Hammad2026>),
   "Hammad, Meshoul, Bacanin, Pławiak, and Fadl",
 )
 #assert.eq(
-  citeauthor(<Aguilar2025>),
+  citeauthor-fx(<Aguilar2025>),
   "Aguilar, Martínez-Cruz, Ramírez-Gutiérrez, and Morales-Sandoval",
 )
-#assert.eq(citeauthor(<Sancho2018>), "Sancho, Alesanco, and García")
-#assert.eq(citeauthor(<Pinto2017>), "Pinto, Cardoso, Lourenço, and Carreiras")
+#assert.eq(citeauthor-fx(<Sancho2018>), "Sancho, Alesanco, and García")
+#assert.eq(citeauthor-fx(<Pinto2017>), "Pinto, Cardoso, Lourenço, and Carreiras")
 // editor-only entry falls back to the editors
 #assert.eq(
-  citeauthor(<KrivokucaHahn2026>),
+  citeauthor-fx(<KrivokucaHahn2026>),
   "Krivokuća Hahn, Gomez-Barrero, Ross, and Marcel",
 )
-#assert.eq(citeauthor-ini(<Rathgeb2011>), "C. Rathgeb and A. Uhl")
+#assert.eq((fx-ini.citeauthor)(<Rathgeb2011>), "C. Rathgeb and A. Uhl")
 #assert.eq(
-  citeauthor-ini(<Aguilar2025>),
+  (fx-ini.citeauthor)(<Aguilar2025>),
   "D. Aguilar, A. Martínez-Cruz, K. A. Ramírez-Gutiérrez, and M. Morales-Sandoval",
 )
 // default et-al-min: 3 -> "First et al."
-#assert(repr(citeauthor-etal(<Aguilar2025>)).contains("Aguilar"))
-#assert(repr(citeauthor-etal(<Aguilar2025>)).contains("et al."))
-
-#assert(repr(textcite(<Farago2019>)).contains("Faragó"))
-#assert.eq(citeauthor("Rathgeb2011"), "Rathgeb and Uhl")
+#assert(repr((fx-etal.citeauthor)(<Aguilar2025>)).contains("Aguilar"))
+#assert(repr((fx-etal.citeauthor)(<Aguilar2025>)).contains("et al."))
 #assert.eq(
-  citetitle(<Rathgeb2011>),
+  (fx.citetitle)(<Rathgeb2011>),
   "A survey on biometric cryptosystems and cancelable biometrics",
 )
 #assert.eq(
-  citetitle("Aguilar2025"),
+  (fx.citetitle)("Aguilar2025"),
   "PPG-based biometric authentication: A review on architectures, datasets, attacks and security challenges",
 )
 #assert.eq(
-  citetitle(<KrivokucaHahn2026>),
+  (fx.citetitle)(<KrivokucaHahn2026>),
   "Handbook of Biometric Template Protection: Motivation, Methods and Metrics",
 )
-#assert(repr(textcites(<Rathgeb2011>, "Sakr2022")).contains("Rathgeb"))
-#assert(repr(textcites(<Rathgeb2011>, "Sakr2022")).contains("Sakr"))
+// \citetitle: quoted for articles, italic for books
+#let fx-data = _data(read("fixtures/cancelable.bib"))
+#assert.eq(
+  _title(fx-data, "KrivokucaHahn2026"),
+  emph("Handbook of Biometric Template Protection: Motivation, Methods and Metrics"),
+)
 
-// rendered forms (must compile)
+// rendered forms with the native bibliography (must compile)
+#show: bibtyp.with(read("fixtures/cancelable.bib", encoding: none), et-al-min: 99)
 #set text(lang: "es")
-#textcite(<Aguilar2025>). Several: #textcites("Rathgeb2011", "Sakr2022"). Grouped: #parencites("Rathgeb2011", "Sakr2022", "Hammad2026"); #cites("Farago2019", "Pinto2017"); auto #autocite("Sancho2018"). Super#supercite("Patel2015") and foot#footcite("Rathgeb2011") and full#footfullcite("Sakr2022").
+#textcite(<Aguilar2025>). Several: #textcites("Rathgeb2011", "Sakr2022"). Grouped: #parencites("Rathgeb2011", "Sakr2022", "Hammad2026"); #cites("Farago2019", "Pinto2017"); auto #autocite("Sancho2018"). Super#supercite("Patel2015") and foot#footcite("Rathgeb2011") and full#footfullcite("Sakr2022"). Title: #citetitle("Rathgeb2011"). Field: #citefield("Rathgeb2011", "journal"). Prenote: #parencite("Patel2015", prenote: [véase]).
 #nocite("Pinto2017", "Sancho2018")
-Auto-language: #citeauthor-etal(<Rathgeb2011>).
+Auto-language: #citeauthor(<Rathgeb2011>).
 
 // @key of a .bib entry becomes a cite; refs to document labels stay refs
-#show ref: refs-as-cites(read("fixtures/cancelable.bib", encoding: none))
 #set heading(numbering: "1.")
 = Section <sec>
-See @sec, @Patel2015 and @Hammad2019[p. 10].
+See @sec, @Patel2015 and @Hammad2019[p. 10]. Native: #cite(<Patel2015>, form: "prose").
 #bibliography("fixtures/cancelable.bib", style: "ieee")
